@@ -1,0 +1,40 @@
+# YT Downloader
+
+A Windows desktop interface for yt-dlp. Private project.
+
+## Install
+Download `YTDownloader-Setup.exe` from the repository's **Releases** page and run it.
+
+## Run from source
+    py -3.13 -m venv .venv
+    .venv\Scripts\python -m pip install -r requirements.txt
+    .venv\Scripts\python get_ffmpeg.py
+    .venv\Scripts\python main.py
+
+## Build the installer on your PC
+    winget install -e --id JRSoftware.InnoSetup
+    .\build.bat
+
+The result is `dist\YTDownloader-Setup.exe`.
+If the app will not start, check `%APPDATA%\YT Downloader\log.txt`.
+
+## Publish a new version
+1. Change `__version__` in `src/__init__.py`, for example to `1.0.1`.
+2. Commit and push:
+
+        git add .
+        git commit -m "Version 1.0.1"
+        git push
+
+3. On GitHub: Releases, Draft a new release, new tag `v1.0.1`, Publish.
+4. Wait for the build under Actions. The installer then appears on the release.
+
+## Work on a second PC
+    git clone https://github.com/YOUR-USERNAME/YTDownloader.git
+Run `git pull` before you start and `git push` when you finish.
+
+## Progress
+- [x] Interface, clipboard, downloads, queue, trimming, history, settings
+- [x] FFmpeg and Deno bundled, installer
+- [x] GitHub Actions
+- [ ] In-app updates (optional)
