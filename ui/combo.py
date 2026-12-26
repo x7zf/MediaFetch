@@ -19,6 +19,9 @@ class ComboBox(QComboBox):
         )
         popup.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
+    def wheelEvent(self, event) -> None:
+        event.ignore()
+
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
         painter = QPainter(self)

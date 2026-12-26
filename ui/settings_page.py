@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 from src import __version__, updater
 from src.settings import Settings
 from src.workers import Task
+from ui.app_update_card import AppUpdateCard
 from ui.combo import ComboBox
 from ui.downloader_page import AUDIO_FORMATS, DEFAULT_QUALITIES
 from ui.widgets import Card, Page, label
@@ -48,7 +49,13 @@ class SettingsPage(Page):
             caption.setMinimumWidth(130)
             grid.addWidget(caption, row, 0)
             grid.addWidget(box, row, 1)
+        parallel = self._combo("parallel", [(str(n), n) for n in range(1, 5)])
+        grid.addWidget(label("Downloads at once"), 4, 0)
+        grid.addWidget(parallel, 4, 1)
         downloads.body.addLayout(grid)
+        downloads.body.addWidget(self._checkbox("notify", "Notify me when downloads finish"))
+        downloads.body.addWidget(self._checkbox(
+            "fast_trim", "Faster trimming: download only the chosen part when possible"))
         self.body.addWidget(downloads)
 
         clipboard = Card()
@@ -61,7 +68,7 @@ class SettingsPage(Page):
 
         updates = Card()
         updates.body.addWidget(label("Updates", "heading"))
-        updates.body.addWidget(self._checkbox("check_updates", "Check for yt-dlp updates at startup"))
+        updates.body.addWidget(self._checkbox("check_updates", "Check for updates at startup"))
         row = QHBoxLayout()
         self.update_status = label(f"yt-dlp {updater.installed_version()}", "muted")
         row.addWidget(self.update_status, 1)
@@ -73,9 +80,12 @@ class SettingsPage(Page):
         updates.body.addLayout(row)
         self.body.addWidget(updates)
 
+        self.app_update = AppUpdateCard(settings)
+        self.body.addWidget(self.app_update)
+
         about = Card()
         about.body.addWidget(label("About", "heading"))
-        about.body.addWidget(label(f"YT Downloader {__version__}", "muted"))
+        about.body.addWidget(label(f"MediaFetch {__version__}", "muted"))
         self.body.addWidget(about)
         self.body.addStretch()
 
@@ -144,7 +154,7 @@ class SettingsPage(Page):
 
     def _task_failed(self, message: str) -> None:
         self._finished()
-        self.update_status.setText(f"Update failed: {message}")
+        self.update_status.setText(f"Could not reach the update server or install: {message}")
 
     def _finished(self) -> None:
         self._task.deleteLater()

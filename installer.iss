@@ -6,20 +6,20 @@
 [Setup]
 ; AppId identifies the app, so a newer setup updates the old installation. Never change it.
 AppId={{8E2C6A54-3F1B-4C9D-9A7E-5B0D2F4C81A6}
-AppName=YT Downloader
+AppName=MediaFetch
 AppVersion={#AppVersion}
-AppVerName=YT Downloader {#AppVersion}
+AppVerName=MediaFetch {#AppVersion}
 ; Installs for the current user only, so no administrator rights are needed.
 PrivilegesRequired=lowest
-DefaultDirName={autopf}\YT Downloader
+DefaultDirName={autopf}\MediaFetch
 DisableProgramGroupPage=yes
 DisableDirPage=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=dist
-OutputBaseFilename=YTDownloader-Setup
+OutputBaseFilename=MediaFetch-Setup
 SetupIconFile=assets\icon.ico
-UninstallDisplayIcon={app}\YTDownloader.exe
+UninstallDisplayIcon={app}\MediaFetch.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -32,12 +32,16 @@ Name: "desktopicon"; Description: "Add a desktop shortcut"; GroupDescription: "S
 ; Remove the old program files before an update, so nothing stale is left over.
 Type: filesandordirs; Name: "{app}\_internal"
 
+Type: files; Name: "{app}\YTDownloader.exe"
+Type: files; Name: "{autodesktop}\YT Downloader.lnk"
+Type: files; Name: "{autoprograms}\YT Downloader.lnk"
+
 [Files]
-Source: "dist\YTDownloader\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "dist\MediaFetch\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\YT Downloader"; Filename: "{app}\YTDownloader.exe"
-Name: "{autodesktop}\YT Downloader"; Filename: "{app}\YTDownloader.exe"; Tasks: desktopicon
+Name: "{autoprograms}\MediaFetch"; Filename: "{app}\MediaFetch.exe"
+Name: "{autodesktop}\MediaFetch"; Filename: "{app}\MediaFetch.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\YTDownloader.exe"; Description: "Start YT Downloader"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\MediaFetch.exe"; Description: "Start MediaFetch"; Flags: nowait postinstall skipifsilent

@@ -1,4 +1,4 @@
-"""Checks that the bundled tools work. Used after building: YTDownloader.exe --selftest."""
+"""Checks that the bundled tools work. Used after building: MediaFetch.exe --selftest."""
 import os
 import subprocess
 from pathlib import Path
@@ -8,7 +8,7 @@ from src.ffmpeg import deno_path, ffmpeg_folder
 
 
 def run(report_path: str) -> int:
-    lines, ok = [f"YT Downloader {__version__}"], True
+    lines, ok = [f"MediaFetch {__version__}"], True
 
     def check(name, function):
         nonlocal ok

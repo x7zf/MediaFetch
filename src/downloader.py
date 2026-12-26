@@ -8,13 +8,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from src.ffmpeg import deno_path, ffmpeg_folder
-from src.trim import trim
+from src.trim import fetch_section, stamp, trim
 
 
 @dataclass
 class Quality:
     height: int
     size: int | None  # estimated bytes, including audio
+
+
+@dataclass
+class PlaylistEntry:
+    url: str
+    title: str
+    duration: float | None
+    index: int | None = None  # set when the video has no address of its own
 
 
 @dataclass
@@ -25,6 +33,8 @@ class MediaInfo:
     duration: float | None
     thumbnail: bytes | None
     qualities: list[Quality] = field(default_factory=list)  # highest first
+    entries: list[PlaylistEntry] = field(default_factory=list)  # playlists only
+    preview: tuple[str, dict] | None = None  # small video stream for trim pictures
 
 
 class MediaError(Exception):
@@ -51,6 +61,7 @@ def fetch_info(url: str) -> MediaInfo:
         "logger": _SilentLogger(),
         "noplaylist": True,
         "extract_flat": "in_playlist",  # don't walk through whole playlists
+        "playlistend": 500,
         "socket_timeout": 20,
         **_runtime_options(),
     }
@@ -60,7 +71,9 @@ def fetch_info(url: str) -> MediaInfo:
             if not data:
                 raise MediaError("No media was found at this link.")
             if data.get("_type") in ("playlist", "multi_video"):
-                raise MediaError("Playlists are not supported yet. Paste a link to a single video.")
+                return _playlist_info(url, data)
+            if data.get("live_status") in ("is_live", "is_upcoming"):
+                raise MediaError("Live and upcoming streams are not supported. Try again after it ends.")
             thumbnail = _load_thumbnail(ydl, data.get("thumbnail"))
     except yt_dlp.utils.DownloadError as error:
         raise MediaError(clean_error(str(error))) from error
@@ -72,7 +85,42 @@ def fetch_info(url: str) -> MediaInfo:
         duration=data.get("duration"),
         thumbnail=thumbnail,
         qualities=list_qualities(data.get("formats") or [], data.get("duration")),
+        preview=_preview_stream(data),
     )
+
+
+def _playlist_info(url: str, data: dict) -> MediaInfo:
+    entries = []
+    for number, item in enumerate(data.get("entries") or [], start=1):
+        if not item or item.get("ie_key") == "YoutubeTab" or item.get("_type") == "playlist":
+            continue  # unavailable, or a list inside the list
+        own = item.get("url") if item.get("_type") in ("url", "url_transparent") else None
+        entries.append(PlaylistEntry(
+            url=own or url,
+            title=item.get("title") or own or f"Video {number}",
+            duration=item.get("duration"),
+            index=None if own else number,
+        ))
+    if not entries:
+        raise MediaError("No videos were found. Open a specific playlist or video.")
+    return MediaInfo(url=url, title=data.get("title") or "Playlist",
+                     site=data.get("extractor_key") or "Unknown site",
+                     duration=None, thumbnail=None, entries=entries)
+
+
+_FFMPEG_PROTOCOLS = ("http", "https", "m3u8", "m3u8_native")
+
+
+def _preview_stream(data: dict) -> tuple[str, dict] | None:
+    formats = data.get("formats") or [data]
+    usable = [f for f in formats if f.get("url") and f.get("vcodec") != "none"
+              and f.get("ext") not in ("mhtml", "mp3", "m4a")
+              and f.get("protocol", "https") in _FFMPEG_PROTOCOLS
+              and (f.get("height") or 999) >= 144]
+    if not usable:
+        return None
+    best = min(usable, key=lambda f: f.get("height") or 9999)
+    return best["url"], best.get("http_headers") or {}
 
 
 def clean_error(message: str) -> str:
@@ -134,6 +182,8 @@ class DownloadRequest:
     height: int | None = None        # video only; None means best
     start: float | None = None       # seconds; with 'end', keep only this part
     end: float | None = None
+    playlist_index: int | None = None  # which video of a page holding several
+    fast_trim: bool = True             # fetch only the wanted part if possible
 
 
 @dataclass
@@ -166,13 +216,13 @@ def build_options(request: DownloadRequest) -> dict:
         # At equal resolution, prefer H.264 and AAC because they play everywhere.
         options["format_sort"] = [resolution, "fps", "vcodec:h264", "acodec:aac"]
         options["merge_output_format"] = "mp4/mkv"
-        options["outtmpl"] = "%(title).120B [%(id).40B]%(height& {}p|)s.%(ext)s"
+        options["outtmpl"] = "%(title).80B [%(id).24B]%(height& {}p|)s.%(ext)s"
     else:
         options["format"] = "ba/b"
         if request.audio_format == "m4a":
             # An AAC source is copied as it is; anything else is converted to AAC.
             options["format"] = "ba[acodec^=mp4a]/ba[acodec=aac]/ba/b"
-        options["outtmpl"] = "%(title).120B [%(id).40B].%(ext)s"
+        options["outtmpl"] = "%(title).80B [%(id).24B].%(ext)s"
         options["postprocessors"] = [{
             "key": "FFmpegExtractAudio",
             "preferredcodec": request.audio_format,
@@ -191,6 +241,52 @@ def _free_name(path: Path) -> Path:
         candidate = path.with_name(f"{path.stem} ({number}){path.suffix}")
         number += 1
     return candidate
+
+
+def _section_codec(audio_format: str | None, source_codec: str) -> tuple[str, list[str]] | None:
+    """File ending and FFmpeg settings for a section, or None if unsure."""
+    aac = source_codec.startswith(("mp4a", "aac"))
+    if audio_format is None:
+        return ".mp4", ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+    if audio_format == "mp3":
+        return ".mp3", ["-vn", "-c:a", "libmp3lame", "-q:a", "0"]
+    if audio_format == "wav":
+        return ".wav", ["-vn", "-c:a", "pcm_s16le"]
+    if audio_format == "m4a":
+        return ".m4a", ["-vn", "-c:a", "copy"] if aac else ["-vn", "-c:a", "aac", "-b:a", "192k"]
+    ending = ".m4a" if aac else {"opus": ".opus", "mp3": ".mp3"}.get(source_codec)
+    return (ending, ["-vn", "-c:a", "copy"]) if ending else None
+
+
+def _fetch_part(request, options, work: Path, ffmpeg: str, report, cancel) -> Path | None:
+    """Download only the chosen part. None means: use the normal way instead."""
+    import yt_dlp
+
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            data = ydl.extract_info(request.url, download=False)
+            if data.get("entries"):
+                data = next(e for e in data["entries"] if e)
+            inputs = data.get("requested_formats") or [data]
+            if len(inputs) > 2 or any(i.get("protocol") not in _FFMPEG_PROTOCOLS for i in inputs):
+                return None
+            choice = _section_codec(request.audio_format, str(inputs[-1].get("acodec") or ""))
+            if not choice:
+                return None
+            ending, codec = choice
+            name = Path(ydl.prepare_filename(data)).stem
+        target = work / f"{name} [{stamp(request.start)}-{stamp(request.end)}]{ending}"
+        report(Progress("Downloading part", percent=0))
+        done = fetch_section(ffmpeg, inputs, target, request.start, request.end, codec,
+                             lambda percent: report(Progress("Downloading part", percent=percent)),
+                             cancel.is_set)
+    except Exception as error:  # fall back to downloading everything
+        print(f"Fast trim not possible: {error}")
+        return None
+    if not done:
+        raise Cancelled
+    return target
 
 
 def download(request: DownloadRequest, report, cancel: threading.Event) -> Path:
@@ -250,16 +346,26 @@ def download(request: DownloadRequest, report, cancel: threading.Event) -> Path:
         })
         check_cancel()
         report(Progress("Starting"))
-        with yt_dlp.YoutubeDL(options) as ydl:
-            data = ydl.extract_info(request.url, download=True)
-        check_cancel()
-        if data and data.get("entries"):
-            data = next((e for e in data["entries"] if e), None)
-        files = (data or {}).get("requested_downloads") or []
-        source = Path(files[0]["filepath"]) if files else None
-        if not source or not source.is_file():
-            raise MediaError("The download finished without producing a file.")
-        if request.start is not None and request.end is not None:
+        if request.playlist_index:
+            options.update({"noplaylist": False, "playlist_items": str(request.playlist_index)})
+        trimming = request.start is not None and request.end is not None
+        source = None
+        if trimming and request.fast_trim:
+            source = _fetch_part(request, options, work, ffmpeg, report, cancel)
+            check_cancel()
+        if source:
+            trimming = False  # already cut
+        else:
+            with yt_dlp.YoutubeDL(options) as ydl:
+                data = ydl.extract_info(request.url, download=True)
+            check_cancel()
+            if data and data.get("entries"):
+                data = next((e for e in data["entries"] if e), None)
+            files = (data or {}).get("requested_downloads") or []
+            source = Path(files[0]["filepath"]) if files else None
+            if not source or not source.is_file():
+                raise MediaError("The download finished without producing a file.")
+        if trimming:
             report(Progress("Trimming", percent=0))
             source = trim(ffmpeg, source, request.start, request.end,
                           request.audio_format is None,

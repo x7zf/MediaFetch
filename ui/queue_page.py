@@ -68,7 +68,9 @@ class QueueCard(Card):
         self.cancel_button.clicked.connect(item.cancel)
         self.open_button = QPushButton("Open folder")
         self.open_button.clicked.connect(self._open_folder)
-        for button in (self.cancel_button, self.open_button):
+        self.retry_button = QPushButton("Retry")
+        self.retry_button.clicked.connect(item.retry)
+        for button in (self.cancel_button, self.retry_button, self.open_button):
             button.setObjectName("secondary")
             top.addWidget(button, alignment=Qt.AlignmentFlag.AlignVCenter)
         self.body.addLayout(top)
@@ -100,6 +102,7 @@ class QueueCard(Card):
         self.cancel_button.setVisible(state not in q.FINISHED)
         self.cancel_button.setEnabled(state != q.CANCELLING)
         self.open_button.setVisible(state == q.COMPLETED)
+        self.retry_button.setVisible(state in (q.FAILED, q.CANCELLED))
 
     def _open_folder(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.item.path.parent)))

@@ -11,6 +11,11 @@ DEFAULTS = {
     "default_quality": 0,       # 0 means best available
     "default_audio": "m4a",
     "check_updates": True,
+    "parallel": 2,
+    "notify": True,
+    "fast_trim": True,
+    "update_repo": "",
+    "update_token": "",        # encrypted, see secret.py
 }
 
 

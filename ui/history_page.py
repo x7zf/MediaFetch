@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QDir, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QVBoxLayout
 
 from src.history import Entry, History
 from ui.widgets import Card, Page, empty_state, label
@@ -75,7 +75,11 @@ class HistoryPage(Page):
         self.history = history
         self.cards: dict[str, HistoryCard] = {}
         row = QHBoxLayout()
-        row.addStretch()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search history")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        row.addWidget(self.search, 1)
         self.clear_button = _button("Clear history", self._confirm_clear)
         row.addWidget(self.clear_button)
         self.body.addLayout(row)
@@ -95,6 +99,7 @@ class HistoryPage(Page):
         card = HistoryCard(entry, self.history)
         self.cards[entry.id] = card
         self.list.insertWidget(0, card)  # newest on top
+        self._filter()
         self._update_extras()
 
     def _remove(self, entry: Entry) -> None:
@@ -103,6 +108,13 @@ class HistoryPage(Page):
             card.hide()
             card.deleteLater()
         self._update_extras()
+
+    def _filter(self, *_) -> None:
+        words = self.search.text().casefold().split()
+        for card in self.cards.values():
+            e = card.entry
+            text = f"{e.title} {e.site} {e.format} {e.url}".casefold()
+            card.setVisible(all(word in text for word in words))
 
     def _confirm_clear(self) -> None:
         answer = QMessageBox.question(
@@ -113,3 +125,4 @@ class HistoryPage(Page):
     def _update_extras(self) -> None:
         self.empty.setVisible(not self.cards)
         self.clear_button.setVisible(bool(self.cards))
+        self.search.setVisible(bool(self.cards))

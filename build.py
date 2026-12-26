@@ -1,6 +1,6 @@
 """Builds the app and its installer. Run it through build.bat on Windows.
 
-Results: dist/YTDownloader/ (the app) and dist/YTDownloader-Setup.exe (installer).
+Results: dist/MediaFetch/ (the app) and dist/MediaFetch-Setup.exe (installer).
 """
 import os
 import shutil
@@ -60,7 +60,7 @@ def main() -> None:
     shutil.rmtree(ROOT / "dist", ignore_errors=True)  # no leftovers from older builds
     command = [
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-        "--name", "YTDownloader", "--windowed", "--onedir",
+        "--name", "MediaFetch", "--windowed", "--onedir",
         "--icon", ROOT / "assets" / "icon.ico",
         "--collect-all", "yt_dlp",
         "--collect-all", "yt_dlp_ejs",
@@ -70,7 +70,7 @@ def main() -> None:
         command += ["--add-binary", f"{file}{os.pathsep}bin"]
     run(*command, ROOT / "main.py")
 
-    output = ROOT / "dist" / "YTDownloader" / f"YTDownloader{EXE}"
+    output = ROOT / "dist" / "MediaFetch" / f"MediaFetch{EXE}"
     print("\nChecking the built app...")
     with tempfile.TemporaryDirectory() as temp:
         report = Path(temp) / "selftest.txt"
@@ -89,7 +89,7 @@ def main() -> None:
                          "then run build.bat again.")
     print("\nCreating the installer...")
     run(compiler, "/Qp", f"/DAppVersion={__version__}", ROOT / "installer.iss")
-    setup = ROOT / "dist" / "YTDownloader-Setup.exe"
+    setup = ROOT / "dist" / "MediaFetch-Setup.exe"
     print(f"Build OK: {setup}  ({setup.stat().st_size / 1024 ** 2:.0f} MB)")
 
 

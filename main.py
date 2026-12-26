@@ -1,4 +1,5 @@
-"""YT Downloader - application entry point."""
+"""MediaFetch - application entry point."""
+import shutil
 import sys
 from pathlib import Path
 
@@ -20,10 +21,24 @@ def log_to_file() -> None:
     sys.stdout = sys.stderr = log
 
 
+def move_old_data() -> None:
+    """Copy settings and history saved under the app's earlier name."""
+    new = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
+    old = new.parent / "YT Downloader"
+    for name in ("settings.json", "history.json"):
+        try:
+            if (old / name).is_file() and not (new / name).exists():
+                new.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(old / name, new / name)
+        except OSError as error:
+            print(f"Could not copy {name}: {error}")
+
+
 def main() -> int:
     QCoreApplication.setApplicationName(APP_NAME)
     QCoreApplication.setApplicationVersion(__version__)
     log_to_file()
+    move_old_data()
     updater.activate()  # must run before anything imports yt_dlp
     if len(sys.argv) == 3 and sys.argv[1] == "--selftest":
         from src import selftest

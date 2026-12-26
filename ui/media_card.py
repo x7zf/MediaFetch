@@ -77,7 +77,7 @@ class MediaCard(Card):
         else:
             self.thumbnail.setText("No preview")
         self.title.setText(info.title)
-        self.meta.setText("  ·  ".join(p for p in (info.site, format_time(info.duration) if info.duration else "") if p))
+        self.meta.setText("  ·  ".join(p for p in (info.site, format_time(info.duration) if info.duration else "", f"{len(info.entries)} videos" if info.entries else "") if p))
         self.details.show()
         self.show()
 

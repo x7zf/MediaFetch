@@ -1,5 +1,5 @@
 @echo off
-rem Builds the app and dist\YTDownloader-Setup.exe
+rem Builds the app and dist\MediaFetch-Setup.exe
 cd /d "%~dp0"
 
 if not exist .venv\Scripts\python.exe (

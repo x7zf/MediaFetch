@@ -6,7 +6,6 @@ from PySide6.QtCore import QObject, Signal
 from src.downloader import DownloadRequest, MediaInfo, Progress
 from src.workers import DownloadWorker
 
-MAX_PARALLEL = 2
 WAITING, RUNNING, CANCELLING = "waiting", "running", "cancelling"
 COMPLETED, FAILED, CANCELLED = "completed", "failed", "cancelled"
 FINISHED = (COMPLETED, FAILED, CANCELLED)
@@ -34,6 +33,11 @@ class QueueItem(QObject):
         self.worker.cancelled.connect(self._on_cancelled)
         self.worker.start()
         self.changed.emit(self)
+
+    def retry(self) -> None:
+        if self.state in (FAILED, CANCELLED):
+            self.progress, self.error, self.path = None, "", None
+            self._set(WAITING)
 
     def cancel(self) -> None:
         if self.state == WAITING:
@@ -71,12 +75,17 @@ class DownloadQueue(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.items: list[QueueItem] = []
+        self.max_parallel = 2
 
     def add(self, info: MediaInfo, request: DownloadRequest) -> None:
         item = QueueItem(info, request, self)
         item.changed.connect(self._on_item_changed)
         self.items.append(item)
         self.item_added.emit(item)
+        self._start_next()
+
+    def set_parallel(self, count: int) -> None:
+        self.max_parallel = max(1, min(int(count), 4))
         self._start_next()
 
     def active_count(self) -> int:
@@ -101,13 +110,13 @@ class DownloadQueue(QObject):
 
     def _on_item_changed(self, item: QueueItem) -> None:
         self.item_changed.emit(item)
-        if item.state in FINISHED:
+        if item.state in FINISHED or item.state == WAITING:
             self._start_next()
 
     def _start_next(self) -> None:
         for item in self.items:
             busy = sum(i.state in (RUNNING, CANCELLING) for i in self.items)
-            if busy >= MAX_PARALLEL:
+            if busy >= self.max_parallel:
                 return
             if item.state == WAITING:
                 item.start()

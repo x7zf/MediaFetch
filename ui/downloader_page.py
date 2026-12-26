@@ -9,6 +9,7 @@ from src.settings import Settings
 from src.workers import InfoFetcher
 from ui.combo import ComboBox
 from ui.media_card import MediaCard
+from ui.playlist_panel import PlaylistPanel
 from ui.trim_panel import TrimPanel
 from ui.widgets import Card, Page, label
 
@@ -16,6 +17,9 @@ from ui.widgets import Card, Page, label
 DEFAULT_QUALITIES = [("Best available", None), ("2160p", 2160), ("1440p", 1440),
                      ("1080p", 1080), ("720p", 720)]
 AUDIO_FORMATS = [("MP3", "mp3"), ("M4A (AAC)", "m4a"), ("WAV", "wav"), ("Best available", "best")]
+
+
+NOT_PICKED = object()  # None is a real choice: "Best available"
 
 
 def format_size(size: int | None) -> str:
@@ -53,6 +57,9 @@ class DownloaderPage(Page):
         self.media_card = MediaCard()
         self.body.addWidget(self.media_card)
 
+        self.playlist = PlaylistPanel()
+        self.body.addWidget(self.playlist)
+
         options = Card()
         options.body.addWidget(label("Format", "heading"))
         row = QHBoxLayout()
@@ -60,7 +67,7 @@ class DownloaderPage(Page):
         self.type_box.addItems(["Video", "Audio"])
         self.type_box.setCurrentText(settings.get("default_type"))
         self.quality_box = ComboBox()
-        self._picked = None  # quality chosen by hand for the current link
+        self._picked = NOT_PICKED  # quality chosen by hand for the current link
         self.quality_box.activated.connect(
             lambda: setattr(self, "_picked", self.quality_box.currentData()))
         self.type_box.currentTextChanged.connect(self._update_choices)
@@ -114,7 +121,7 @@ class DownloaderPage(Page):
             return
         self.fetcher.cancel()
         self._url = None
-        self._picked = None
+        self._picked = NOT_PICKED
         self.media = None
         self._refresh_button()
         self.media_card.hide()
@@ -136,13 +143,15 @@ class DownloaderPage(Page):
         self.media = info
         self.media_card.show_info(info)
         self._update_choices()
-        self.trim_panel.set_duration(info.duration)
+        self.trim_panel.set_duration(info.duration, info.preview)
+        self.playlist.show_entries(info.entries)
         self._refresh_button()
 
     def _refresh_button(self) -> None:
         self.download_button.setEnabled(self.media is not None)
         if self.media is None:
             self.trim_panel.set_duration(None)
+            self.playlist.show_entries([])
 
     def _show_folder(self) -> None:
         self.folder_label.setText(f"Save to: {QDir.toNativeSeparators(self.settings.download_folder())}")
@@ -159,7 +168,7 @@ class DownloaderPage(Page):
         elif key == "default_type":
             self.type_box.setCurrentText(self.settings.get(key))
         elif key in ("default_quality", "default_audio"):
-            self._picked = None
+            self._picked = NOT_PICKED
             self._update_choices()
 
     def _start_download(self) -> None:
@@ -167,22 +176,28 @@ class DownloaderPage(Page):
             return
         audio = self.type_box.currentText() == "Audio"
         value = self.quality_box.currentData()
-        start, end = self.trim_panel.selection()
-        self.queue.add(self.media, DownloadRequest(
-            url=self.media.url,
-            folder=self.settings.download_folder(),
-            audio_format=value if audio else None,
-            height=None if audio else value,
-            start=start,
-            end=end,
-        ))
+        common = dict(folder=self.settings.download_folder(),
+                      audio_format=value if audio else None,
+                      height=None if audio else value,
+                      fast_trim=bool(self.settings.get("fast_trim")))
+        if self.media.entries:
+            chosen = self.playlist.selected()
+            if not chosen:
+                return
+            for entry in chosen:
+                info = MediaInfo(entry.url, entry.title, self.media.site, entry.duration, None)
+                self.queue.add(info, DownloadRequest(url=entry.url, playlist_index=entry.index, **common))
+        else:
+            start, end = self.trim_panel.selection()
+            self.queue.add(self.media, DownloadRequest(
+                url=self.media.url, start=start, end=end, **common))
         self.queued.emit()
 
     def _update_choices(self, *_) -> None:
         audio = self.type_box.currentText() == "Audio"
         if audio:
             choices = AUDIO_FORMATS
-        elif self.media:
+        elif self.media and not self.media.entries:
             choices = [("Best available", None)] + [
                 (f"{q.height}p{format_size(q.size)}", q.height) for q in self.media.qualities
             ]
@@ -192,7 +207,7 @@ class DownloaderPage(Page):
         for text, value in choices:
             self.quality_box.addItem(text, value)
         values = [value for _, value in choices]
-        if self._picked in values and self._picked is not None:
+        if self._picked in values:
             wanted = self._picked
         elif audio:
             wanted = self.settings.get("default_audio")

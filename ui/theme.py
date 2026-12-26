@@ -45,6 +45,10 @@ QComboBox QAbstractItemView::item:selected {{ background: #2b3350; color: {TEXT}
 
 QProgressBar {{ background: #12141a; border: none; border-radius: 2px; max-height: 4px; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 2px; }}
+QListWidget {{ background: #12141a; border: 1px solid #2d3240; border-radius: 10px; padding: 6px; }}
+QListWidget::item {{ padding: 6px; }}
+QListWidget::indicator {{ width: 13px; height: 13px; border: 2px solid #4a5268; border-radius: 4px; }}
+QListWidget::indicator:checked {{ background: {ACCENT}; border-color: #b7c5ff; }}
 #thumbnail {{ background: #12141a; border-radius: 10px; color: {MUTED}; }}
 #error {{ color: #ff8a8a; }}
 
