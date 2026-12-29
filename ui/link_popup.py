@@ -32,6 +32,7 @@ class Spotlight(QWidget):
         super().__init__(None, _FLAGS | Qt.WindowType.WindowTransparentForInput)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.resize(720, 520)
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
         self._fade.setDuration(1800)
@@ -73,6 +74,7 @@ class LinkPopup(QWidget):
         self.url = ""
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)  # keep typing elsewhere
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setFixedWidth(WIDTH)
 
         outer = QVBoxLayout(self)

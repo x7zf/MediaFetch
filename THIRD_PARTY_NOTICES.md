@@ -1,10 +1,10 @@
 # Third-party software
 
-The MediaFetch installer includes these programs and libraries. Each keeps its own licence.
+The MediaFetch installers include these programs and libraries. Each keeps its own licence.
 
 | Component | Licence | Source |
 |---|---|---|
-| FFmpeg and ffprobe (GPL shared build) | GPL-3.0, see `_internal/bin/FFMPEG-LICENSE.txt` | https://github.com/FFmpeg/FFmpeg (build scripts: https://github.com/yt-dlp/FFmpeg-Builds) |
+| FFmpeg and ffprobe (GPL; macOS uses the Homebrew build and its libraries, https://formulae.brew.sh/formula/ffmpeg) | GPL-3.0, see `_internal/bin/FFMPEG-LICENSE.txt` | https://github.com/FFmpeg/FFmpeg (build scripts: https://github.com/yt-dlp/FFmpeg-Builds) |
 | Qt and PySide6 | LGPL-3.0 | https://code.qt.io/cgit/pyside/pyside-setup.git and https://download.qt.io |
 | yt-dlp | Unlicense | https://github.com/yt-dlp/yt-dlp |
 | yt-dlp-ejs | Unlicense, includes MIT and ISC parts | https://github.com/yt-dlp/ejs |

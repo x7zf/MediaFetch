@@ -1,11 +1,12 @@
 """MediaFetch - application entry point."""
+import os
 import shutil
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QStandardPaths
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QStandardPaths
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from src import APP_NAME, __version__, system, updater
 from ui.theme import STYLESHEET
@@ -34,10 +35,46 @@ def move_old_data() -> None:
             print(f"Could not copy {name}: {error}")
 
 
+def prepare_platform() -> None:
+    """Small fixes needed by the packaged app on Linux and macOS."""
+    if os.name == "nt":
+        return
+    import certifi
+
+    os.environ.setdefault("SSL_CERT_FILE", certifi.where())  # for secure connections
+    if sys.platform == "linux":
+        # Popups can only be placed at the mouse through X11 (XWayland on Wayland).
+        os.environ.setdefault("QT_QPA_PLATFORM", "xcb;wayland")
+        if getattr(sys, "frozen", False):
+            # Programs started from here (file manager, player) must use their own libraries.
+            original = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+            if original is None:
+                os.environ.pop("LD_LIBRARY_PATH", None)
+            else:
+                os.environ["LD_LIBRARY_PATH"] = original
+
+
+class MacEvents(QObject):
+    """Cmd+Q really quits, and clicking the Dock icon reopens a hidden window."""
+
+    def __init__(self, window) -> None:
+        super().__init__(window)
+        self.window = window
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.Quit:
+            self.window.quitting = True
+        elif event.type() == QEvent.Type.ApplicationActivate:
+            if not any(w.isVisible() for w in QApplication.topLevelWidgets()):
+                self.window.handle_message("show")
+        return False
+
+
 def main() -> int:
     QCoreApplication.setApplicationName(APP_NAME)
     QCoreApplication.setApplicationVersion(__version__)
     log_to_file()
+    prepare_platform()
     move_old_data()
     updater.activate()  # must run before anything imports yt_dlp
     if len(sys.argv) == 3 and sys.argv[1] == "--selftest":
@@ -57,17 +94,22 @@ def main() -> int:
     server = system.InstanceServer(app)
     from ui.main_window import MainWindow
     app.setStyle("Fusion")
-    font = QFont("Segoe UI")
-    font.setPointSize(10)
-    app.setFont(font)
+    if os.name == "nt":
+        font = QFont("Segoe UI")
+        font.setPointSize(10)
+        app.setFont(font)
     app.setStyleSheet(STYLESHEET)
 
     window = MainWindow()
     server.message.connect(window.handle_message)
     # Lets Windows shut down or the installer close the app.
     app.commitDataRequest.connect(lambda _: setattr(window, "quitting", True))
+    if sys.platform == "darwin":
+        app.installEventFilter(MacEvents(window))
     if not (background and window.settings.get("background")):
         window.show()
+    elif not QSystemTrayIcon.isSystemTrayAvailable() and os.name != "nt":
+        window.showMinimized()  # some Linux desktops have no tray to hide in
     return app.exec()
 
 

@@ -23,6 +23,7 @@ class ProgressOverlay(QWidget):
         self._batch: list = []  # items shown since the queue was last empty
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setFixedWidth(WIDTH)
 
         outer = QVBoxLayout(self)

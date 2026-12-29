@@ -20,6 +20,7 @@ ASSET = "MediaFetch-Setup.exe"
 # Small installer without FFmpeg and Deno. Raise the number (also in installer.iss)
 # when a release needs newer copies of them, so old installs take the full installer.
 UPDATE_ASSET = "MediaFetch-Update-r1.exe"
+CAN_INSTALL = os.name == "nt"  # elsewhere the download page is opened instead
 CONNECTIONS = 4
 
 
@@ -52,6 +53,8 @@ def check() -> Release | None:
     version = str(data.get("tag_name", "")).lstrip("vV")
     if version_tuple(version) <= version_tuple(__version__):
         return None
+    if not CAN_INSTALL:
+        return Release(version, data.get("html_url") or f"https://github.com/{REPO}/releases", "", 0)
     assets = {a.get("name"): a for a in data.get("assets", [])}
     names = [UPDATE_ASSET, ASSET] if _has_bundled_tools() else [ASSET]
     for name in names:

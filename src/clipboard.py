@@ -1,8 +1,9 @@
 """Watches the clipboard for links that yt-dlp is likely to support."""
+import sys
 import threading
 from urllib.parse import urlparse
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 
 MEDIA_EXTENSIONS = (".mp4", ".webm", ".mkv", ".mov", ".mp3", ".m4a", ".wav", ".m3u8", ".mpd")
@@ -42,11 +43,29 @@ class ClipboardMonitor(QObject):
         self._lock = threading.Lock()
         self._checked.connect(self._report)
         self._clipboard = QGuiApplication.clipboard()
-        self._clipboard.dataChanged.connect(self._on_change)
+        self._seen = ""
+        if sys.platform == "darwin":
+            # macOS only reports changes to the app in front, so look regularly instead.
+            self._seen = self._clipboard.text() if enabled else ""
+            self._timer = QTimer(self)
+            self._timer.timeout.connect(self._poll)
+            self._timer.start(700)
+        else:
+            self._clipboard.dataChanged.connect(self._on_change)
+
+    def _poll(self) -> None:
+        if not self.enabled:
+            return
+        text = self._clipboard.text()
+        if text != self._seen:
+            self._seen = text
+            self._on_change()
 
     def set_enabled(self, enabled: bool) -> None:
         self.enabled = enabled
         self._latest = None
+        if enabled and sys.platform == "darwin":
+            self._seen = self._clipboard.text()  # do not react to what was copied earlier
 
     def _on_change(self) -> None:
         if not self.enabled or self._clipboard.ownsClipboard():

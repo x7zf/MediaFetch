@@ -1,9 +1,11 @@
-"""Windows-specific helpers. Each one does nothing harmful on other systems."""
+"""Helpers that differ between Windows, Linux and macOS."""
 import ctypes
 import getpass
 import os
 import subprocess
 import sys
+from pathlib import Path
+from xml.sax.saxutils import escape
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -59,27 +61,59 @@ class InstanceServer(QObject):
 
 
 def can_autostart() -> bool:
-    return os.name == "nt" and bool(getattr(sys, "frozen", False))
+    return bool(getattr(sys, "frozen", False))
+
+
+def _autostart_file() -> Path:
+    if sys.platform == "darwin":
+        return Path.home() / "Library/LaunchAgents/io.github.x7zf.mediafetch.plist"
+    config = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(config) / "autostart" / "mediafetch.desktop"
+
+
+def _autostart_text(program: str) -> str:
+    if sys.platform == "darwin":
+        return ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n'
+                "<key>Label</key><string>io.github.x7zf.mediafetch</string>\n"
+                f"<key>ProgramArguments</key><array><string>{escape(program)}</string>"
+                "<string>--background</string></array>\n"
+                "<key>RunAtLoad</key><true/>\n</dict></plist>\n")
+    quoted = program.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    return ("[Desktop Entry]\nType=Application\nName=MediaFetch\n"
+            f'Exec="{quoted}" --background\nTerminal=false\n')
 
 
 def set_autostart(enabled: bool) -> None:
-    """Start MediaFetch in the background when you sign in to Windows."""
+    """Start MediaFetch in the background when you sign in."""
     if not can_autostart():
         return
-    import winreg
-
     try:
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
-            if enabled:
-                command = subprocess.list2cmdline([sys.executable, "--background"])
-                winreg.SetValueEx(key, "MediaFetch", 0, winreg.REG_SZ, command)
-            else:
-                try:
-                    winreg.DeleteValue(key, "MediaFetch")
-                except FileNotFoundError:
-                    pass
+        if os.name == "nt":
+            _set_windows_autostart(enabled)
+        elif enabled:
+            # An AppImage runs from a temporary folder, so start the file itself.
+            program = os.environ.get("APPIMAGE") or sys.executable
+            target = _autostart_file()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(_autostart_text(program), encoding="utf-8")
+        else:
+            _autostart_file().unlink(missing_ok=True)
     except OSError as error:
         print(f"Could not change the startup setting: {error}")
+
+
+def _set_windows_autostart(enabled: bool) -> None:
+    import winreg
+
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
+        if enabled:
+            command = subprocess.list2cmdline([sys.executable, "--background"])
+            winreg.SetValueEx(key, "MediaFetch", 0, winreg.REG_SZ, command)
+        else:
+            try:
+                winreg.DeleteValue(key, "MediaFetch")
+            except FileNotFoundError:
+                pass
 
 
 def fullscreen_active() -> bool:

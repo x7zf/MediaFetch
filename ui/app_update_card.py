@@ -1,8 +1,8 @@
 """Settings card for updating MediaFetch itself."""
-import os
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton
 
 from src import __version__, app_update
@@ -29,13 +29,16 @@ class AppUpdateCard(Card):
         auto.setChecked(bool(settings.get("auto_update")))
         auto.toggled.connect(self._auto_changed)
         self.body.addWidget(auto)
-        self.body.addWidget(label(
-            "Installs when nothing is downloading and the window is not in use, then restarts.", "muted"))
+        hint = label("Installs when nothing is downloading and the window is not in use, then restarts.",
+                     "muted")
+        self.body.addWidget(hint)
+        auto.setVisible(app_update.CAN_INSTALL)
+        hint.setVisible(app_update.CAN_INSTALL)
         row = QHBoxLayout()
         self.status = label(f"MediaFetch {__version__}", "muted")
         row.addWidget(self.status, 1)
         self.check_button = QPushButton("Check now")
-        self.install_button = QPushButton("Install now")
+        self.install_button = QPushButton("Install now" if app_update.CAN_INSTALL else "Open download page")
         for button in (self.check_button, self.install_button):
             button.setObjectName("secondary")
             row.addWidget(button)
@@ -51,7 +54,7 @@ class AppUpdateCard(Card):
 
     def wants_auto_install(self) -> bool:
         """A version that already failed to install is not retried automatically."""
-        return bool(self.release and self.settings.get("auto_update") and os.name == "nt"
+        return bool(self.release and self.settings.get("auto_update") and app_update.CAN_INSTALL
                     and self.settings.get("update_attempted") != self.release.version)
 
     def check(self) -> None:
@@ -65,7 +68,7 @@ class AppUpdateCard(Card):
         self._finished()
         self.release = release
         self.installer = None
-        self.install_button.setVisible(bool(release) and os.name == "nt")
+        self.install_button.setVisible(bool(release))
         if not release:
             self.status.setText(f"MediaFetch {__version__} is up to date.")
             return
@@ -85,6 +88,9 @@ class AppUpdateCard(Card):
                 self._download()
 
     def _install_now(self) -> None:
+        if not app_update.CAN_INSTALL:
+            QDesktopServices.openUrl(QUrl(self.release.asset_url))
+            return
         self._install_when_ready = True
         if self.installer:
             self.ready.emit()

@@ -1,5 +1,7 @@
-"""Downloads FFmpeg (Windows 64-bit, shared build) into the bin folder."""
+"""Downloads FFmpeg (64-bit, for Windows or Linux) into the bin folder."""
+import os
 import shutil
+import tarfile
 import tempfile
 import urllib.request
 import zipfile
@@ -10,12 +12,37 @@ URL = ("https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/"
        "ffmpeg-master-latest-win64-gpl-shared.zip")
 
 
+LINUX_URL = URL.replace("win64-gpl-shared.zip", "linux64-gpl.tar.xz")
+
+
+def linux(target: Path, temp: Path) -> None:
+    archive = temp / "ffmpeg.tar.xz"
+    with urllib.request.urlopen(LINUX_URL) as response, archive.open("wb") as output:
+        shutil.copyfileobj(response, output)
+    names = {"ffmpeg": "ffmpeg", "ffprobe": "ffprobe", "LICENSE.txt": "FFMPEG-LICENSE.txt"}
+    found = set()
+    with tarfile.open(archive) as files:
+        for member in files:
+            name = member.name.rsplit("/", 1)[-1]
+            if member.isfile() and name in names:
+                with files.extractfile(member) as source, (target / names[name]).open("wb") as output:
+                    shutil.copyfileobj(source, output)
+                (target / names[name]).chmod(0o755)
+                found.add(name)
+    if not {"ffmpeg", "ffprobe"} <= found:
+        raise SystemExit("The archive did not contain ffmpeg and ffprobe.")
+
+
 def main() -> None:
     target = Path(__file__).resolve().parent / "bin"
     target.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
-        archive = Path(temp) / "ffmpeg.zip"
         print("Downloading FFmpeg (large file, this can take a few minutes)...")
+        if os.name != "nt":
+            linux(target, Path(temp))
+            print(f"Done. FFmpeg is in {target}")
+            return
+        archive = Path(temp) / "ffmpeg.zip"
         with urllib.request.urlopen(URL) as response, archive.open("wb") as output:
             shutil.copyfileobj(response, output)
         with zipfile.ZipFile(archive) as files:

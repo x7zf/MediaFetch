@@ -97,7 +97,7 @@ class SettingsPage(Page):
         background.body.addWidget(label("Background", "heading"))
         background.body.addWidget(self._checkbox(
             "background", "Keep running in the tray when the window is closed"))
-        autostart = self._checkbox("autostart", "Start MediaFetch when I sign in to Windows")
+        autostart = self._checkbox("autostart", "Start MediaFetch when I sign in")
         autostart.setEnabled(system.can_autostart())
         background.body.addWidget(autostart)
         background.body.addWidget(label("To quit completely, right-click the tray icon.", "muted"))

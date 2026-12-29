@@ -1,13 +1,29 @@
 # MediaFetch
 
-A Windows desktop interface for yt-dlp. See `THIRD_PARTY_NOTICES.md` for bundled software.
+A desktop interface for yt-dlp on Windows, Linux and macOS. See `THIRD_PARTY_NOTICES.md` for bundled software.
 
 ## Install
-Download `MediaFetch-Setup.exe` from the repository's **Releases** page and run it.
-`MediaFetch-Update-r1.exe` is a smaller file the app uses to update itself; you do not need it.
+Download the file for your system from the **Releases** page.
+
+| System | File | How to install |
+|---|---|---|
+| Windows | `MediaFetch-Setup.exe` | Run it |
+| Ubuntu, Debian, Mint | `MediaFetch-Linux-amd64.deb` | `sudo apt install ./MediaFetch-Linux-amd64.deb` |
+| Other Linux | `MediaFetch-Linux-x86_64.AppImage` | `chmod +x` the file, then run it |
+| Mac with Apple silicon | `MediaFetch-macOS-AppleSilicon.dmg` | Drag MediaFetch to Applications |
+| Mac with Intel | `MediaFetch-macOS-Intel.dmg` | Drag MediaFetch to Applications |
+
+`MediaFetch-Update-r1.exe` is used by the Windows app to update itself; you do not need it.
+
+The Mac app is not signed by Apple. After the first blocked start, open
+System Settings, Privacy & Security, and choose **Open Anyway**. It needs macOS 15 or newer.
+
+On Linux with Wayland, links may only be noticed while MediaFetch is in front.
+GNOME needs the AppIndicator extension to show the tray icon.
 
 ## Updates
-MediaFetch checks this repository's releases and installs new versions by itself.
+On Windows, MediaFetch installs new versions by itself. On Linux and macOS it tells you
+about them and opens the download page.
 This can be turned off under Settings, App updates.
 
 ## Run from source

@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -63,6 +64,8 @@ class HistoryCard(Card):
         if os.name == "nt" and path.is_file():
             # Opens Explorer with the file highlighted.
             subprocess.Popen(f'explorer /select,"{os.path.normpath(path)}"')
+        elif sys.platform == "darwin" and path.is_file():
+            subprocess.Popen(["open", "-R", str(path)])
         elif path.parent.is_dir():
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
         else:

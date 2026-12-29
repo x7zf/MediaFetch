@@ -53,5 +53,13 @@ def run(report_path: str) -> int:
         return app.platformName()
 
     check("interface", interface)
+
+    def secure_connection():
+        import urllib.request
+
+        with urllib.request.urlopen("https://pypi.org/simple/yt-dlp/", timeout=30) as response:
+            return response.status
+
+    check("https", secure_connection)
     Path(report_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return 0 if ok else 1
