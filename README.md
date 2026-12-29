@@ -11,11 +11,10 @@ Download the file for your system from the **Releases** page.
 | Ubuntu, Debian, Mint | `MediaFetch-Linux-amd64.deb` | `sudo apt install ./MediaFetch-Linux-amd64.deb` |
 | Other Linux | `MediaFetch-Linux-x86_64.AppImage` | `chmod +x` the file, then run it |
 | Mac with Apple silicon | `MediaFetch-macOS-AppleSilicon.dmg` | Drag MediaFetch to Applications |
-| Mac with Intel | `MediaFetch-macOS-Intel.dmg` | Drag MediaFetch to Applications |
 
 `MediaFetch-Update-r1.exe` is used by the Windows app to update itself; you do not need it.
 
-The Mac app is not signed by Apple. After the first blocked start, open
+Intel Macs are not supported. The Mac app is not signed by Apple. After the first blocked start, open
 System Settings, Privacy & Security, and choose **Open Anyway**. It needs macOS 15 or newer.
 
 On Linux with Wayland, links may only be noticed while MediaFetch is in front.

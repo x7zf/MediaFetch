@@ -106,11 +106,7 @@ jobs:
           retention-days: 7
 
   macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-15-intel]   # Apple silicon and Intel
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15   # Apple silicon
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -121,7 +117,7 @@ jobs:
 
       - name: Install tools
         run: |
-          if [ "$(uname -m)" = "arm64" ]; then brew install ffmpeg; fi
+          brew install ffmpeg
           python -m pip install -r requirements.txt "pyinstaller>=6.11" pillow
 
       - name: Build app and disk image
@@ -142,6 +138,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'release'
         with:
-          name: MediaFetch-${{ matrix.runner }}
+          name: MediaFetch-macOS
           path: dist/*.dmg
           retention-days: 7

@@ -1,7 +1,6 @@
-"""Downloads FFmpeg (64-bit, for Windows, Linux or Intel Macs) into the bin folder."""
+"""Downloads FFmpeg (64-bit, for Windows or Linux) into the bin folder."""
 import os
 import shutil
-import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -34,37 +33,13 @@ def linux(target: Path, temp: Path) -> None:
         raise SystemExit("The archive did not contain ffmpeg and ffprobe.")
 
 
-# Static builds for Intel Macs, linked from ffmpeg.org. Homebrew no longer provides these.
-MAC_URL = "https://evermeet.cx/ffmpeg/getrelease/{}/zip"
-GPL_URL = "https://raw.githubusercontent.com/FFmpeg/FFmpeg/master/COPYING.GPLv3"
-
-
-def _get(url: str, target: Path) -> None:
-    request = urllib.request.Request(url, headers={"User-Agent": "MediaFetch build"})
-    with urllib.request.urlopen(request, timeout=120) as response, target.open("wb") as output:
-        shutil.copyfileobj(response, output)
-
-
-def mac_intel(target: Path, temp: Path) -> None:
-    for name in ("ffmpeg", "ffprobe"):
-        archive = temp / f"{name}.zip"
-        _get(MAC_URL.format(name), archive)
-        with zipfile.ZipFile(archive) as files:
-            (target / name).write_bytes(files.read(name))
-        (target / name).chmod(0o755)
-    _get(GPL_URL, temp / "gpl.txt")
-    (target / "FFMPEG-LICENSE.txt").write_text(
-        "FFmpeg static build from https://evermeet.cx/ffmpeg/, source: https://ffmpeg.org\n\n"
-        + (temp / "gpl.txt").read_text(encoding="utf-8"), encoding="utf-8")
-
-
 def main() -> None:
     target = Path(__file__).resolve().parent / "bin"
     target.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         print("Downloading FFmpeg (large file, this can take a few minutes)...")
         if os.name != "nt":
-            (mac_intel if sys.platform == "darwin" else linux)(target, Path(temp))
+            linux(target, Path(temp))
             print(f"Done. FFmpeg is in {target}")
             return
         archive = Path(temp) / "ffmpeg.zip"
