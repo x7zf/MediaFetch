@@ -121,7 +121,7 @@ jobs:
 
       - name: Install tools
         run: |
-          brew install ffmpeg
+          if [ "$(uname -m)" = "arm64" ]; then brew install ffmpeg; fi
           python -m pip install -r requirements.txt "pyinstaller>=6.11" pillow
 
       - name: Build app and disk image

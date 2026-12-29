@@ -34,7 +34,7 @@ def prepare_bin() -> list[Path]:
         ffmpeg_ready = ffmpeg_ready and (BIN / "FFMPEG-LICENSE.txt").is_file()
         if not ffmpeg_ready:
             run(sys.executable, ROOT / "get_ffmpeg.py")
-    elif MAC:
+    elif MAC and platform.machine() == "arm64":
         for name in ("ffmpeg", "ffprobe"):
             found = shutil.which(name)
             if not found:

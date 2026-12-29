@@ -3,7 +3,7 @@
 set -euo pipefail
 work="$(mktemp -d)"
 if [ "$(uname)" = "Darwin" ]; then
-    brew uninstall --ignore-dependencies ffmpeg   # the app must not need it
+    brew uninstall --ignore-dependencies ffmpeg 2>/dev/null || true   # the app must not need it
     hdiutil attach dist/*.dmg -mountpoint "$work/dmg" -nobrowse >/dev/null
     cp -R "$work/dmg/MediaFetch.app" "$work/"
     hdiutil detach "$work/dmg" >/dev/null
