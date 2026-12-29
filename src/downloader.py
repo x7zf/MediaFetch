@@ -1,4 +1,5 @@
 """All direct use of yt-dlp lives here. Nothing in this file touches the UI."""
+import copy
 import re
 import shutil
 import tempfile
@@ -35,6 +36,8 @@ class MediaInfo:
     thumbnail: bytes | None
     qualities: list[Quality] = field(default_factory=list)  # highest first
     entries: list[PlaylistEntry] = field(default_factory=list)  # playlists only
+    raw: dict | None = field(default=None, repr=False)  # lets the download skip a second lookup
+    fetched: float = 0.0
     preview: tuple[str, dict] | None = None  # small video stream for trim pictures
 
 
@@ -75,6 +78,7 @@ def fetch_info(url: str) -> MediaInfo:
                 return _playlist_info(url, data)
             if data.get("live_status") in ("is_live", "is_upcoming"):
                 raise MediaError("Live and upcoming streams are not supported. Try again after it ends.")
+            raw = ydl.sanitize_info(data, True)
             thumbnail = _load_thumbnail(ydl, data.get("thumbnail"))
     except yt_dlp.utils.DownloadError as error:
         raise MediaError(clean_error(str(error))) from error
@@ -87,6 +91,8 @@ def fetch_info(url: str) -> MediaInfo:
         thumbnail=thumbnail,
         qualities=list_qualities(data.get("formats") or [], data.get("duration")),
         preview=_preview_stream(data),
+        raw=raw,
+        fetched=time.monotonic(),
     )
 
 
@@ -186,6 +192,8 @@ class DownloadRequest:
     playlist_index: int | None = None  # which video of a page holding several
     fast_trim: bool = True             # fetch only the wanted part if possible
     sort_by_site: bool = False         # save into a subfolder named after the website
+    info: dict | None = field(default=None, repr=False)  # result of an earlier lookup
+    info_time: float = 0.0
 
 
 @dataclass
@@ -210,6 +218,7 @@ def build_options(request: DownloadRequest) -> dict:
         "noplaylist": True,
         "socket_timeout": 20,
         "windowsfilenames": True,
+        "concurrent_fragment_downloads": 5,  # much faster for streams split into pieces
         **_runtime_options(),
     }
     if request.audio_format is None:
@@ -261,13 +270,30 @@ def _section_codec(audio_format: str | None, source_codec: str) -> tuple[str, li
     return (ending, ["-vn", "-c:a", "copy"]) if ending else None
 
 
+INFO_LIFETIME = 30 * 60  # media addresses expire, so older lookups are repeated
+
+
+def _extract(ydl, request: DownloadRequest, download_now: bool) -> dict:
+    """Use the earlier lookup if it is fresh, otherwise look the link up again."""
+    import yt_dlp
+
+    if request.info and time.monotonic() - request.info_time < INFO_LIFETIME:
+        try:
+            return ydl.process_ie_result(copy.deepcopy(request.info), download=download_now)
+        except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError,
+                yt_dlp.utils.EntryNotInPlaylist) as error:
+            print(f"Looking the link up again: {error}")
+            request.info = None
+    return ydl.extract_info(request.url, download=download_now)
+
+
 def _fetch_part(request, options, work: Path, ffmpeg: str, report, cancel) -> Path | None:
     """Download only the chosen part. None means: use the normal way instead."""
     import yt_dlp
 
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
-            data = ydl.extract_info(request.url, download=False)
+            data = _extract(ydl, request, False)
             if data.get("entries"):
                 data = next(e for e in data["entries"] if e)
             inputs = data.get("requested_formats") or [data]
@@ -362,7 +388,7 @@ def download(request: DownloadRequest, report, cancel: threading.Event) -> Path:
             trimming = False  # already cut
         else:
             with yt_dlp.YoutubeDL(options) as ydl:
-                data = ydl.extract_info(request.url, download=True)
+                data = _extract(ydl, request, True)
             check_cancel()
             if data and data.get("entries"):
                 data = next((e for e in data["entries"] if e), None)

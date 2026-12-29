@@ -57,6 +57,24 @@ def find_inno_setup() -> str | None:
     return None
 
 
+# Parts of Qt that MediaFetch never uses.
+UNUSED = [
+    "opengl32sw.dll", "translations", "Qt6Quick*.dll", "Qt6Qml*.dll", "Qt6Pdf.dll",
+    "Qt6VirtualKeyboard.dll", "plugins/platforminputcontexts", "plugins/imageformats/qpdf.dll",
+    "plugins/networkinformation", "plugins/tls", "plugins/generic",
+]
+
+
+def prune(app: Path) -> None:
+    saved = 0
+    for pattern in UNUSED:
+        for path in (app / "_internal" / "PySide6").glob(pattern):
+            files = [path] if path.is_file() else [f for f in path.rglob("*") if f.is_file()]
+            saved += sum(f.stat().st_size for f in files)
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    print(f"Removed unused Qt files: {saved / 1024 ** 2:.0f} MB")
+
+
 def main() -> None:
     shutil.rmtree(ROOT / "dist", ignore_errors=True)  # no leftovers from older builds
     command = [
@@ -71,6 +89,7 @@ def main() -> None:
         command += ["--add-binary", f"{file}{os.pathsep}bin"]
     run(*command, ROOT / "main.py")
 
+    prune(ROOT / "dist" / "MediaFetch")
     output = ROOT / "dist" / "MediaFetch" / f"MediaFetch{EXE}"
     print("\nChecking the built app...")
     with tempfile.TemporaryDirectory() as temp:
@@ -88,10 +107,11 @@ def main() -> None:
         raise SystemExit("Inno Setup was not found. Install it with:\n"
                          "    winget install -e --id JRSoftware.InnoSetup\n"
                          "then run build.bat again.")
-    print("\nCreating the installer...")
-    run(compiler, "/Qp", f"/DAppVersion={__version__}", ROOT / "installer.iss")
-    setup = ROOT / "dist" / "MediaFetch-Setup.exe"
-    print(f"Build OK: {setup}  ({setup.stat().st_size / 1024 ** 2:.0f} MB)")
+    print("\nCreating the installers...")
+    for extra, name in (([], "MediaFetch-Setup.exe"), (["/DLite"], "MediaFetch-Update-r1.exe")):
+        run(compiler, "/Qp", f"/DAppVersion={__version__}", *extra, ROOT / "installer.iss")
+        setup = ROOT / "dist" / name
+        print(f"Build OK: {setup}  ({setup.stat().st_size / 1024 ** 2:.0f} MB)")
 
 
 if __name__ == "__main__":

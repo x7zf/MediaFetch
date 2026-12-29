@@ -37,6 +37,8 @@ class QuickDownload(QObject):
                 sort_by_site=bool(self.settings.get("sort_by_site")),
                 audio_format=self.value if audio else None,
                 height=None if audio else (self.value or None),
+                info=info.raw,
+                info_time=info.fetched,
             ))
             self.queued.emit(info.title)
         self._end()

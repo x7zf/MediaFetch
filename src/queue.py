@@ -37,6 +37,7 @@ class QueueItem(QObject):
     def retry(self) -> None:
         if self.state in (FAILED, CANCELLED):
             self.progress, self.error, self.path = None, "", None
+            self.request.info = None  # look the link up again
             self._set(WAITING)
 
     def cancel(self) -> None:

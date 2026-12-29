@@ -38,5 +38,20 @@ def run(report_path: str) -> int:
         return f"{yt_dlp.version.__version__}  [{yt_dlp.__file__}]"
 
     check("yt-dlp", yt_dlp_version)
+
+    def interface():
+        from PySide6.QtGui import QImageReader
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance() or QApplication([])
+        import ui.main_window  # noqa: F401  (loads every part of the interface)
+
+        formats = {bytes(f).decode() for f in QImageReader.supportedImageFormats()}
+        missing = {"jpg", "png", "webp", "ico", "svg"} - formats
+        if missing:
+            raise RuntimeError(f"missing image formats: {sorted(missing)}")
+        return app.platformName()
+
+    check("interface", interface)
     Path(report_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return 0 if ok else 1

@@ -17,10 +17,16 @@ DisableDirPage=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=dist
+#ifdef Lite
+; Same number as UPDATE_ASSET in src/app_update.py
+OutputBaseFilename=MediaFetch-Update-r1
+#else
 OutputBaseFilename=MediaFetch-Setup
+#endif
 SetupIconFile=assets\icon.ico
 UninstallDisplayIcon={app}\MediaFetch.exe
-Compression=lzma2
+Compression=lzma2/ultra64
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
@@ -28,16 +34,23 @@ CloseApplications=yes
 [Tasks]
 Name: "desktopicon"; Description: "Add a desktop shortcut"; GroupDescription: "Shortcuts:"
 
+#ifndef Lite
 [InstallDelete]
 ; Remove the old program files before an update, so nothing stale is left over.
 Type: filesandordirs; Name: "{app}\_internal"
+#endif
 
 Type: files; Name: "{app}\YTDownloader.exe"
 Type: files; Name: "{autodesktop}\YT Downloader.lnk"
 Type: files; Name: "{autoprograms}\YT Downloader.lnk"
 
 [Files]
+#ifdef Lite
+; FFmpeg and Deno are already installed, so they are left out and kept.
+Source: "dist\MediaFetch\*"; DestDir: "{app}"; Excludes: "\_internal\bin"; Flags: recursesubdirs createallsubdirs ignoreversion
+#else
 Source: "dist\MediaFetch\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+#endif
 Source: "THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -87,7 +100,36 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   QuitRunningApp;
   Result := '';
+#ifdef Lite
+  if not FileExists(ExpandConstant('{app}\_internal\bin\ffmpeg.exe')) then
+    Result := 'This is an update only. Please download MediaFetch-Setup.exe instead.';
+#endif
 end;
+
+#ifdef Lite
+// Remove the old program files, but keep FFmpeg and Deno.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Found: TFindRec;
+  Folder: String;
+begin
+  if CurStep <> ssInstall then
+    exit;
+  Folder := ExpandConstant('{app}\_internal\');
+  if FindFirst(Folder + '*', Found) then
+  try
+    repeat
+      if (Found.Name <> '.') and (Found.Name <> '..') and (CompareText(Found.Name, 'bin') <> 0) then
+        if Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+          DelTree(Folder + Found.Name, True, True, True)
+        else
+          DeleteFile(Folder + Found.Name);
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+#endif
 
 function InitializeUninstall: Boolean;
 begin

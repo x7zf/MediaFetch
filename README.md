@@ -4,6 +4,7 @@ A Windows desktop interface for yt-dlp. See `THIRD_PARTY_NOTICES.md` for bundled
 
 ## Install
 Download `MediaFetch-Setup.exe` from the repository's **Releases** page and run it.
+`MediaFetch-Update-r1.exe` is a smaller file the app uses to update itself; you do not need it.
 
 ## Updates
 MediaFetch checks this repository's releases and installs new versions by itself.

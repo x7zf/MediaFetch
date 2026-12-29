@@ -3,7 +3,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QDir, Qt, QUrl
+from PySide6.QtCore import QDir, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QVBoxLayout
 
@@ -69,16 +69,22 @@ class HistoryCard(Card):
             self.note.setText("The folder no longer exists.")
 
 
+PAGE_SIZE = 30
+
+
 class HistoryPage(Page):
+    """Cards are only built while the page is open, which keeps startup fast."""
+
     def __init__(self, history: History) -> None:
         super().__init__("Download History", "Completed and failed downloads.")
         self.history = history
         self.cards: dict[str, HistoryCard] = {}
+        self._limit = PAGE_SIZE
         row = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search history")
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self._filter)
+        self.search.textChanged.connect(self._new_search)
         row.addWidget(self.search, 1)
         self.clear_button = _button("Clear history", self._confirm_clear)
         row.addWidget(self.clear_button)
@@ -88,41 +94,57 @@ class HistoryPage(Page):
         self.list = QVBoxLayout()
         self.list.setSpacing(12)
         self.body.addLayout(self.list)
+        self.more_button = _button("Show more", self._show_more)
+        self.body.addWidget(self.more_button)
         self.body.addStretch()
-        for entry in reversed(history.entries):
-            self._add(entry)
-        history.added.connect(self._add)
-        history.removed.connect(self._remove)
-        self._update_extras()
+        history.added.connect(self._changed)
+        history.removed.connect(self._changed)
+        self._refresh()
 
-    def _add(self, entry: Entry) -> None:
-        card = HistoryCard(entry, self.history)
-        self.cards[entry.id] = card
-        self.list.insertWidget(0, card)  # newest on top
-        self._filter()
-        self._update_extras()
+    def showEvent(self, event) -> None:
+        self._refresh()
+        super().showEvent(event)
 
-    def _remove(self, entry: Entry) -> None:
-        card = self.cards.pop(entry.id, None)
-        if card:
+    def _changed(self, _entry: Entry) -> None:
+        # Clearing removes many entries in a row, so rebuild once afterwards.
+        QTimer.singleShot(0, self._refresh)
+
+    def _new_search(self, _text: str) -> None:
+        self._limit = PAGE_SIZE
+        self._refresh()
+
+    def _show_more(self) -> None:
+        self._limit += PAGE_SIZE
+        self._refresh()
+
+    def _matches(self) -> list[Entry]:
+        words = self.search.text().casefold().split()
+        return [e for e in self.history.entries
+                if all(w in f"{e.title} {e.site} {e.format} {e.url}".casefold() for w in words)]
+
+    def _refresh(self) -> None:
+        has_entries = bool(self.history.entries)
+        self.empty.setVisible(not has_entries)
+        self.clear_button.setVisible(has_entries)
+        self.search.setVisible(has_entries)
+        if not self.isVisible():
+            self.more_button.hide()
+            return
+        matches = self._matches()
+        wanted = matches[:self._limit]
+        keep = {e.id for e in wanted}
+        for key in [k for k in self.cards if k not in keep]:
+            card = self.cards.pop(key)
             card.hide()
             card.deleteLater()
-        self._update_extras()
-
-    def _filter(self, *_) -> None:
-        words = self.search.text().casefold().split()
-        for card in self.cards.values():
-            e = card.entry
-            text = f"{e.title} {e.site} {e.format} {e.url}".casefold()
-            card.setVisible(all(word in text for word in words))
+        for position, entry in enumerate(wanted):
+            if entry.id not in self.cards:
+                self.cards[entry.id] = HistoryCard(entry, self.history)
+                self.list.insertWidget(position, self.cards[entry.id])
+        self.more_button.setVisible(len(matches) > self._limit)
 
     def _confirm_clear(self) -> None:
         answer = QMessageBox.question(
             self, "Clear history", "Remove all history entries? Your downloaded files are kept.")
         if answer == QMessageBox.StandardButton.Yes:
             self.history.clear()
-
-    def _update_extras(self) -> None:
-        self.empty.setVisible(not self.cards)
-        self.clear_button.setVisible(bool(self.cards))
-        self.search.setVisible(bool(self.cards))

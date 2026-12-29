@@ -195,7 +195,8 @@ class DownloaderPage(Page):
         else:
             start, end = self.trim_panel.selection()
             self.queue.add(self.media, DownloadRequest(
-                url=self.media.url, start=start, end=end, **common))
+                url=self.media.url, start=start, end=end,
+                info=self.media.raw, info_time=self.media.fetched, **common))
         self.queued.emit()
 
     def _update_choices(self, *_) -> None:

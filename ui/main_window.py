@@ -7,10 +7,11 @@ from PySide6.QtWidgets import (
 )
 
 from src import APP_NAME, __version__, app_update, system
-from src.clipboard import ClipboardMonitor, extract_url
+from src.clipboard import ClipboardMonitor, extract_url, is_media_url
 from src.history import Entry, History
 from src.queue import COMPLETED, FAILED, DownloadQueue, QueueItem
 from src.settings import Settings
+from src.workers import Task
 from ui.downloader_page import DownloaderPage
 from ui.history_page import HistoryPage
 from ui.icons import icon
@@ -117,6 +118,7 @@ class MainWindow(QMainWindow):
         self._overlay_timer = QTimer(self)
         self._overlay_timer.timeout.connect(self._update_overlay)
         self._overlay_timer.start(300)
+        QTimer.singleShot(1500, self._warm_up)
         self.queue.item_added.connect(self._update_overlay)
         self.queue.item_changed.connect(self._update_overlay)
         self.queue.item_changed.connect(self._notify_when_done)
@@ -191,6 +193,11 @@ class MainWindow(QMainWindow):
             return
         self.quit_app()  # the installer must be able to replace the program files
 
+    def _warm_up(self) -> None:
+        """Load the slow parts of yt-dlp in the background, so the first link is quick."""
+        self._warm_task = Task(lambda: is_media_url("https://example.com/warm-up"), self)
+        self._warm_task.start()
+
     def _update_overlay(self, *_) -> None:
         outside = not self.isVisible() or self.isMinimized() or not self.isActiveWindow()
         # A dialog or dropdown of this app also counts as being inside it.
@@ -200,7 +207,7 @@ class MainWindow(QMainWindow):
         self.overlay.refresh(wanted, len(self._jobs))
 
     def _show_queue(self) -> None:
-        self.overlay.dismiss()
+        self.overlay.hide()  # comes back when you leave the app again
         self.pages.setCurrentIndex(1)
         self.nav_group.button(1).setChecked(True)
         self._bring_to_front()
