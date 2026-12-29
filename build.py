@@ -26,6 +26,7 @@ def prepare_bin() -> list[Path]:
     BIN.mkdir(exist_ok=True)
     if WINDOWS:
         ffmpeg_ready = (BIN / "ffmpeg.exe").is_file() and any(BIN.glob("avcodec-*.dll"))
+        ffmpeg_ready = ffmpeg_ready and (BIN / "FFMPEG-LICENSE.txt").is_file()
         if not ffmpeg_ready:
             run(sys.executable, ROOT / "get_ffmpeg.py")
     else:

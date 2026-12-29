@@ -1,16 +1,13 @@
 # MediaFetch
 
-A Windows desktop interface for yt-dlp. Private project.
+A Windows desktop interface for yt-dlp. See `THIRD_PARTY_NOTICES.md` for bundled software.
 
 ## Install
 Download `MediaFetch-Setup.exe` from the repository's **Releases** page and run it.
 
-## In-app updates
-1. On GitHub: Settings, Developer settings, Fine-grained tokens, Generate new token.
-2. Repository access: only this repository. Permissions: Contents, Read-only.
-3. In MediaFetch: Settings, App updates. Enter `username/repository` and the token.
-
-Never put the token in the project files. Create a new one when it expires.
+## Updates
+MediaFetch checks this repository's releases and installs new versions by itself.
+This can be turned off under Settings, App updates.
 
 ## Run from source
     py -3.13 -m venv .venv
@@ -37,7 +34,7 @@ If the app will not start, check `%APPDATA%\MediaFetch\log.txt`.
 4. Wait for the build under Actions. The installer then appears on the release.
 
 ## Work on a second PC
-    git clone https://github.com/YOUR-USERNAME/MediaFetch.git
+    git clone https://github.com/x7zf/MediaFetch.git
 Run `git pull` before you start and `git push` when you finish.
 
 ## Progress
@@ -47,3 +44,4 @@ Run `git pull` before you start and `git push` when you finish.
 - [x] In-app updates
 - [x] Playlists, retry, notifications, trim previews, drag and drop, history search
 - [x] Tray background mode, popup at the mouse, quick download
+- [x] Floating progress bar, automatic updates, folders per website

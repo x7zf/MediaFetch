@@ -53,7 +53,12 @@ class SettingsPage(Page):
         grid.addWidget(label("Downloads at once"), 4, 0)
         grid.addWidget(parallel, 4, 1)
         downloads.body.addLayout(grid)
+        downloads.body.addWidget(self._checkbox("sort_by_site", "Sort downloads into a folder per website"))
+        downloads.body.addWidget(label(
+            "Without your own folder, this uses Videos\\MediaFetch. Unticked, it uses Downloads.", "muted"))
         downloads.body.addWidget(self._checkbox("notify", "Notify me when downloads finish"))
+        downloads.body.addWidget(self._checkbox(
+            "progress_bar", "Show a floating progress bar when I am outside the app"))
         downloads.body.addWidget(self._checkbox(
             "fast_trim", "Faster trimming: download only the chosen part when possible"))
         self.body.addWidget(downloads)
@@ -118,10 +123,12 @@ class SettingsPage(Page):
         about = Card()
         about.body.addWidget(label("About", "heading"))
         about.body.addWidget(label(f"MediaFetch {__version__}", "muted"))
+        about.body.addWidget(label(
+            "Third-party licences are listed in THIRD_PARTY_NOTICES.md in the install folder.", "muted"))
         self.body.addWidget(about)
         self.body.addStretch()
 
-        settings.changed.connect(lambda key: key == "download_folder" and self._show_folder())
+        settings.changed.connect(lambda key: key in ("download_folder", "sort_by_site") and self._show_folder())
         self._show_folder()
 
     def _combo(self, key: str, choices: list[tuple]) -> ComboBox:

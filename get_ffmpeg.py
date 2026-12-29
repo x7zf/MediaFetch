@@ -26,6 +26,8 @@ def main() -> None:
                 if len(parts) >= 2 and parts[-2] == "bin" and (
                         name in ("ffmpeg.exe", "ffprobe.exe") or name.endswith(".dll")):
                     wanted[name] = entry
+                elif name == "LICENSE.txt":
+                    wanted["FFMPEG-LICENSE.txt"] = entry
             if not {"ffmpeg.exe", "ffprobe.exe"} <= wanted.keys():
                 raise SystemExit("The archive did not contain ffmpeg.exe and ffprobe.exe.")
             for old in [*target.glob("*.dll"), target / "ffmpeg.exe", target / "ffprobe.exe"]:

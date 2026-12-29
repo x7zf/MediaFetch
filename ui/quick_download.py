@@ -34,6 +34,7 @@ class QuickDownload(QObject):
             self.queue.add(info, DownloadRequest(
                 url=info.url,
                 folder=self.settings.download_folder(),
+                sort_by_site=bool(self.settings.get("sort_by_site")),
                 audio_format=self.value if audio else None,
                 height=None if audio else (self.value or None),
             ))

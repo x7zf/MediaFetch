@@ -1,4 +1,3 @@
-import os
 import time
 
 from PySide6.QtCore import QSize, Qt, QTimer
@@ -7,7 +6,7 @@ from PySide6.QtWidgets import (
     QMenu, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
-from src import APP_NAME, __version__, system
+from src import APP_NAME, __version__, app_update, system
 from src.clipboard import ClipboardMonitor, extract_url
 from src.history import Entry, History
 from src.queue import COMPLETED, FAILED, DownloadQueue, QueueItem
@@ -16,6 +15,7 @@ from ui.downloader_page import DownloaderPage
 from ui.history_page import HistoryPage
 from ui.icons import icon
 from ui.link_popup import LinkPopup
+from ui.progress_overlay import ProgressOverlay
 from ui.quick_download import QuickDownload
 from ui.queue_page import QueuePage, format_text
 from ui.settings_page import SettingsPage
@@ -112,6 +112,13 @@ class MainWindow(QMainWindow):
         self.popup.quick_download.connect(self._quick_download)
         self.popup.customize.connect(self._open_link)
         system.set_autostart(bool(self.settings.get("autostart")))
+        self.overlay = ProgressOverlay(self.queue)
+        self.overlay.open_requested.connect(self._show_queue)
+        self._overlay_timer = QTimer(self)
+        self._overlay_timer.timeout.connect(self._update_overlay)
+        self._overlay_timer.start(300)
+        self.queue.item_added.connect(self._update_overlay)
+        self.queue.item_changed.connect(self._update_overlay)
         self.queue.item_changed.connect(self._notify_when_done)
 
         self.toast = Toast(central)
@@ -119,12 +126,16 @@ class MainWindow(QMainWindow):
         self.monitor.url_detected.connect(self._on_url_detected)
         self.settings.changed.connect(self._setting_changed)
         update_card = self.settings_page.app_update
+        self.update_card = update_card
         update_card.available.connect(
-            lambda: self._announce("New MediaFetch version available in Settings"))
-        update_card.install_requested.connect(self._install_update)
+            lambda version: self._announce(f"MediaFetch {version} is available in Settings"))
+        update_card.ready.connect(self._try_update)
+        self._started = time.monotonic()
+        self._update_timer = QTimer(self)
+        self._update_timer.timeout.connect(self._try_update)
+        self._update_timer.start(30_000)
         if self.settings.get("check_updates"):
-            update_card.check(notify=True)
-        if self.settings.get("check_updates"):
+            update_card.check()
             self.settings_page.check_for_updates(
                 lambda: self._announce("yt-dlp update available in Settings"))
         self.downloader_page.queued.connect(lambda: self.toast.show_message("Added to queue"))
@@ -150,17 +161,49 @@ class MainWindow(QMainWindow):
         count = self.queue.active_count()
         self.nav_group.button(1).setText(f"  Queue ({count})" if count else "  Queue")
 
-    def _install_update(self, path: str) -> None:
-        if self.queue.active_count():
-            QMessageBox.information(
-                self, APP_NAME, "Wait for your downloads to finish, then click Install update again.")
+    def _idle_for_update(self) -> bool:
+        """True when restarting would not interrupt anything."""
+        if self.popup.isVisible() or system.fullscreen_active():
+            return False
+        just_started = (time.monotonic() - self._started < 90
+                        and not self.downloader_page.url_input.text())
+        return not self.isVisible() or self.isMinimized() or just_started
+
+    def _try_update(self) -> None:
+        card = self.update_card
+        if not card.installer:
             return
+        manual = card.take_manual_request()
+        if self.queue.active_count() or self._jobs:
+            if manual:
+                QMessageBox.information(
+                    self, APP_NAME, "Wait for your downloads to finish, then click Install now again.")
+            return
+        if not manual and not (card.wants_auto_install() and self._idle_for_update()):
+            return
+        hidden = not self.isVisible() and not manual
+        self.settings.set("update_attempted", card.release.version)
         try:
-            os.startfile(path)  # opens the setup wizard (Windows only)
+            app_update.run_installer(card.installer, "background" if hidden else "show")
         except OSError as error:
-            QMessageBox.warning(self, APP_NAME, f"Could not start the installer: {error}")
+            card.installer = None
+            self._announce(f"Could not start the installer: {error}")
             return
         self.quit_app()  # the installer must be able to replace the program files
+
+    def _update_overlay(self, *_) -> None:
+        outside = not self.isVisible() or self.isMinimized() or not self.isActiveWindow()
+        # A dialog or dropdown of this app also counts as being inside it.
+        outside = outside and QApplication.activeModalWidget() is None
+        wanted = (outside and bool(self.settings.get("progress_bar"))
+                  and not system.fullscreen_active())
+        self.overlay.refresh(wanted, len(self._jobs))
+
+    def _show_queue(self) -> None:
+        self.overlay.dismiss()
+        self.pages.setCurrentIndex(1)
+        self.nav_group.button(1).setChecked(True)
+        self._bring_to_front()
 
     def closeEvent(self, event) -> None:
         keep = self.settings.get("background") and QSystemTrayIcon.isSystemTrayAvailable()
@@ -182,6 +225,7 @@ class MainWindow(QMainWindow):
                 return
             self.queue.shutdown()
         self.popup.hide()
+        self.overlay.hide()
         self.tray.hide()
         event.accept()
         QApplication.quit()
@@ -226,6 +270,7 @@ class MainWindow(QMainWindow):
         job.finished.connect(self._quick_finished)
         self._jobs.add(job)
         job.start()
+        self._update_overlay()
         self._announce("Reading link, the download starts shortly")
 
     def _quick_queued(self, title: str) -> None:

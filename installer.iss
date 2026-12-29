@@ -38,6 +38,7 @@ Type: files; Name: "{autoprograms}\YT Downloader.lnk"
 
 [Files]
 Source: "dist\MediaFetch\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\MediaFetch"; Filename: "{app}\MediaFetch.exe"
@@ -49,16 +50,37 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 
 [Run]
 Filename: "{app}\MediaFetch.exe"; Description: "Start MediaFetch"; Flags: nowait postinstall skipifsilent
+; After a silent update, start the app again the way it was.
+Filename: "{app}\MediaFetch.exe"; Parameters: "{code:RelaunchParams}"; Flags: nowait; Check: ShouldRelaunch
 
 [Code]
 // MediaFetch can be running in the tray. Ask it to quit before changing its files.
 // Versions without this feature have no mutex, so they are never started here.
 procedure QuitRunningApp;
 var
-  ResultCode: Integer;
+  ResultCode, Tries: Integer;
 begin
   if CheckForMutexes('MediaFetchRunning') then
     Exec(ExpandConstant('{app}\MediaFetch.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Tries := 0;
+  while CheckForMutexes('MediaFetchRunning') and (Tries < 60) do
+  begin
+    Sleep(250);
+    Tries := Tries + 1;
+  end;
+end;
+
+function ShouldRelaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|}') <> '');
+end;
+
+function RelaunchParams(Param: String): String;
+begin
+  if ExpandConstant('{param:RELAUNCH|}') = 'background' then
+    Result := '--background'
+  else
+    Result := '';
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

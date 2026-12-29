@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from src.ffmpeg import deno_path, ffmpeg_folder
+from src.sites import site_folder
 from src.trim import fetch_section, stamp, trim
 
 
@@ -184,6 +185,7 @@ class DownloadRequest:
     end: float | None = None
     playlist_index: int | None = None  # which video of a page holding several
     fast_trim: bool = True             # fetch only the wanted part if possible
+    sort_by_site: bool = False         # save into a subfolder named after the website
 
 
 @dataclass
@@ -330,6 +332,9 @@ def download(request: DownloadRequest, report, cancel: threading.Event) -> Path:
 
     try:
         folder = Path(request.folder)
+        if request.sort_by_site:
+            folder = folder / site_folder(request.url)
+        is_new = not folder.exists()
         folder.mkdir(parents=True, exist_ok=True)
         # Work in a private folder so cancelling never leaves or removes other files.
         work = Path(tempfile.mkdtemp(prefix=".ytdl-", dir=folder))
@@ -382,3 +387,8 @@ def download(request: DownloadRequest, report, cancel: threading.Event) -> Path:
         raise MediaError(clean_error(str(error))) from error
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        if request.sort_by_site and is_new:
+            try:
+                folder.rmdir()  # only succeeds if nothing was saved in it
+            except OSError:
+                pass

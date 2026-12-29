@@ -1,111 +1,116 @@
 """Settings card for updating MediaFetch itself."""
 import os
+from pathlib import Path
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton
+from PySide6.QtCore import QTimer, Signal
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton
 
-from src import __version__, app_update, secret
+from src import __version__, app_update
 from src.settings import Settings
 from src.workers import Task
 from ui.widgets import Card, label
 
+CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+
 
 class AppUpdateCard(Card):
-    available = Signal()
-    install_requested = Signal(str)  # path of the downloaded installer
+    available = Signal(str)  # version, when it will not install by itself
+    ready = Signal()         # installer downloaded and waiting
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
         self.settings = settings
         self.release = None
+        self.installer: Path | None = None
         self._task = None
-        self._notify = False
+        self._announced = ""
         self.body.addWidget(label("App updates", "heading"))
+        auto = QCheckBox("Install new versions automatically")
+        auto.setChecked(bool(settings.get("auto_update")))
+        auto.toggled.connect(self._auto_changed)
+        self.body.addWidget(auto)
         self.body.addWidget(label(
-            "Needs a fine-grained GitHub token limited to this repository, with Contents: Read-only. "
-            "It is stored encrypted on this PC.", "muted"))
-        self.repo_field = QLineEdit(settings.get("update_repo"))
-        self.repo_field.setPlaceholderText("username/repository")
-        self.token_field = QLineEdit()
-        self.token_field.setEchoMode(QLineEdit.EchoMode.Password)
-        self._show_token_state()
-        self.body.addWidget(self.repo_field)
-        self.body.addWidget(self.token_field)
-
+            "Installs when nothing is downloading and the window is not in use, then restarts.", "muted"))
         row = QHBoxLayout()
         self.status = label(f"MediaFetch {__version__}", "muted")
         row.addWidget(self.status, 1)
-        self.save_button = QPushButton("Save and check")
-        self.install_button = QPushButton("Install update")
-        for button in (self.save_button, self.install_button):
+        self.check_button = QPushButton("Check now")
+        self.install_button = QPushButton("Install now")
+        for button in (self.check_button, self.install_button):
             button.setObjectName("secondary")
             row.addWidget(button)
-        self.save_button.clicked.connect(self._save)
-        self.install_button.clicked.connect(self._download)
+        self.check_button.clicked.connect(lambda: self.check())
+        self.install_button.clicked.connect(self._install_now)
         self.install_button.hide()
         self.body.addLayout(row)
+        self._install_when_ready = False
 
-    def _token(self) -> str:
-        return secret.reveal(self.settings.get("update_token"))
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._periodic)
+        self._timer.start(CHECK_EVERY_MS)
 
-    def _show_token_state(self) -> None:
-        saved = bool(self.settings.get("update_token"))
-        self.token_field.setPlaceholderText(
-            "Token saved. Paste a new one to replace it." if saved else "GitHub token")
+    def wants_auto_install(self) -> bool:
+        """A version that already failed to install is not retried automatically."""
+        return bool(self.release and self.settings.get("auto_update") and os.name == "nt"
+                    and self.settings.get("update_attempted") != self.release.version)
 
-    def _save(self) -> None:
-        try:
-            repo = app_update.clean_repo(self.repo_field.text())
-            token = self.token_field.text().strip()
-            if token:
-                self.settings.set("update_token", secret.protect(token))
-            self.settings.set("update_repo", repo)
-        except (ValueError, OSError) as error:
-            self.status.setText(str(error))
-            return
-        self.repo_field.setText(repo)
-        self.token_field.clear()
-        self._show_token_state()
-        self.check()
+    def check(self) -> None:
+        self._run(app_update.check, "Checking...", self._checked)
 
-    def check(self, notify: bool = False) -> None:
-        repo, token = self.settings.get("update_repo"), self._token()
-        if not repo or not token:
-            if not notify:
-                self.status.setText("Enter the repository and a token first.")
-            return
-        self._notify = notify
-        self.release = None
-        self.install_button.hide()
-        self._run(lambda: app_update.check(repo, token), "Checking...", self._checked)
+    def _periodic(self) -> None:
+        if self.settings.get("check_updates") and not self.installer:
+            self.check()
 
     def _checked(self, release) -> None:
         self._finished()
         self.release = release
-        if release:
-            self.status.setText(f"Version {release.version} is available.")
-            self.install_button.setVisible(os.name == "nt")
-            if self._notify:
-                self.available.emit()
-        else:
+        self.installer = None
+        self.install_button.setVisible(bool(release) and os.name == "nt")
+        if not release:
             self.status.setText(f"MediaFetch {__version__} is up to date.")
+            return
+        self.status.setText(f"Version {release.version} is available.")
+        if self.wants_auto_install():
+            self._download()
+        elif self._announced != release.version:
+            self._announced = release.version
+            self.available.emit(release.version)
+
+    def _auto_changed(self, checked: bool) -> None:
+        self.settings.set("auto_update", checked)
+        if self.wants_auto_install():
+            if self.installer:
+                self.ready.emit()
+            else:
+                self._download()
+
+    def _install_now(self) -> None:
+        self._install_when_ready = True
+        if self.installer:
+            self.ready.emit()
+        else:
+            self._download()
+
+    def take_manual_request(self) -> bool:
+        requested, self._install_when_ready = self._install_when_ready, False
+        return requested
 
     def _download(self) -> None:
-        release, token = self.release, self._token()
+        release = self.release
         if release:
-            self._run(lambda: app_update.download(release, token),
-                      "Downloading installer...", self._downloaded)
+            self._run(lambda: app_update.download(release), "Downloading update...", self._downloaded)
 
     def _downloaded(self, path) -> None:
         self._finished()
-        self.status.setText("Installer downloaded.")
-        self.install_requested.emit(str(path))
+        self.installer = Path(path)
+        self.status.setText(f"Version {self.release.version} is ready to install.")
+        self.ready.emit()
 
     def _run(self, function, message: str, on_success) -> None:
         if self._task:
             return
         self.status.setText(message)
-        self.save_button.setEnabled(False)
+        self.check_button.setEnabled(False)
         self.install_button.setEnabled(False)
         self._task = Task(function, self)
         self._task.succeeded.connect(on_success)  # bound methods: run on the interface thread
@@ -119,5 +124,5 @@ class AppUpdateCard(Card):
     def _finished(self) -> None:
         self._task.deleteLater()
         self._task = None
-        self.save_button.setEnabled(True)
+        self.check_button.setEnabled(True)
         self.install_button.setEnabled(True)

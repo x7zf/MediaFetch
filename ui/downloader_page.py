@@ -1,4 +1,4 @@
-from PySide6.QtCore import QDir, QTimer, Signal
+from PySide6.QtCore import QDir, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLineEdit, QPushButton
 
@@ -154,7 +154,11 @@ class DownloaderPage(Page):
             self.playlist.show_entries([])
 
     def _show_folder(self) -> None:
-        self.folder_label.setText(f"Save to: {QDir.toNativeSeparators(self.settings.download_folder())}")
+        text = f"Save to: {QDir.toNativeSeparators(self.settings.download_folder())}"
+        if self.settings.get("sort_by_site"):
+            text += f"{QDir.separator()}<website>"
+        self.folder_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.folder_label.setText(text)
 
     def _choose_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(
@@ -163,7 +167,7 @@ class DownloaderPage(Page):
             self.settings.set("download_folder", folder)
 
     def _setting_changed(self, key: str) -> None:
-        if key == "download_folder":
+        if key in ("download_folder", "sort_by_site"):
             self._show_folder()
         elif key == "default_type":
             self.type_box.setCurrentText(self.settings.get(key))
@@ -179,7 +183,8 @@ class DownloaderPage(Page):
         common = dict(folder=self.settings.download_folder(),
                       audio_format=value if audio else None,
                       height=None if audio else value,
-                      fast_trim=bool(self.settings.get("fast_trim")))
+                      fast_trim=bool(self.settings.get("fast_trim")),
+                      sort_by_site=bool(self.settings.get("sort_by_site")))
         if self.media.entries:
             chosen = self.playlist.selected()
             if not chosen:
