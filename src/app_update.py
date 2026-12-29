@@ -13,7 +13,7 @@ from src import __version__
 from src.updater import version_tuple
 
 API = "https://api.github.com"
-REPO = "x7zf/YTDownloader"
+REPO = "x7zf/MediaFetch"
 ASSET = "MediaFetch-Setup.exe"
 
 
