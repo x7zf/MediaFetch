@@ -14,6 +14,12 @@ DEFAULTS = {
     "parallel": 2,
     "notify": True,
     "fast_trim": True,
+    "detect_action": "popup",    # "popup", "open" or "fill"
+    "popup_seconds": 8,          # 0 keeps the popup until closed
+    "spotlight": True,
+    "quiet_fullscreen": True,
+    "background": True,          # closing the window keeps the app in the tray
+    "autostart": False,
     "update_repo": "",
     "update_token": "",        # encrypted, see secret.py
 }

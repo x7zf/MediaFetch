@@ -7,7 +7,7 @@ from PySide6.QtCore import QCoreApplication, QStandardPaths
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
-from src import APP_NAME, __version__, updater
+from src import APP_NAME, __version__, system, updater
 from ui.theme import STYLESHEET
 
 
@@ -46,6 +46,15 @@ def main() -> int:
         return selftest.run(sys.argv[2])
 
     app = QApplication(sys.argv)
+    background = "--background" in sys.argv
+    if "--quit" in sys.argv:
+        system.notify_running_instance("quit")
+        return 0
+    # Only one copy runs; a second launch just shows the first one.
+    if system.notify_running_instance("ping" if background else "show"):
+        return 0
+    app.setQuitOnLastWindowClosed(False)  # the app can live in the tray
+    server = system.InstanceServer(app)
     from ui.main_window import MainWindow
     app.setStyle("Fusion")
     font = QFont("Segoe UI")
@@ -54,7 +63,11 @@ def main() -> int:
     app.setStyleSheet(STYLESHEET)
 
     window = MainWindow()
-    window.show()
+    server.message.connect(window.handle_message)
+    # Lets Windows shut down or the installer close the app.
+    app.commitDataRequest.connect(lambda _: setattr(window, "quitting", True))
+    if not (background and window.settings.get("background")):
+        window.show()
     return app.exec()
 
 

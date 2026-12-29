@@ -46,3 +46,4 @@ Run `git pull` before you start and `git push` when you finish.
 - [x] GitHub Actions
 - [x] In-app updates
 - [x] Playlists, retry, notifications, trim previews, drag and drop, history search
+- [x] Tray background mode, popup at the mouse, quick download

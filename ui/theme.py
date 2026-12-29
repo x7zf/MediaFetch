@@ -52,6 +52,12 @@ QListWidget::indicator:checked {{ background: {ACCENT}; border-color: #b7c5ff; }
 #thumbnail {{ background: #12141a; border-radius: 10px; color: {MUTED}; }}
 #error {{ color: #ff8a8a; }}
 
+#popup {{ background: #191c24; border: 2px solid {ACCENT}; border-radius: 14px; }}
+QPushButton#close {{ background: transparent; border: none; color: {MUTED}; padding: 2px 6px; }}
+QPushButton#close:hover {{ color: {TEXT}; }}
+QMenu {{ background: #1b1e27; border: 1px solid #343a4c; padding: 5px; }}
+QMenu::item {{ padding: 7px 22px; }}
+QMenu::item:selected {{ background: #2b3350; }}
 #toast {{
     background: #252b3d; border: 1px solid {ACCENT}; border-radius: 10px;
     padding: 12px 18px; font-weight: 600;

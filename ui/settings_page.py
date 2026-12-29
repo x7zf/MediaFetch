@@ -3,7 +3,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QGridLayout, QHBoxLayout, QPushButton,
 )
 
-from src import __version__, updater
+from src import __version__, system, updater
 from src.settings import Settings
 from src.workers import Task
 from ui.app_update_card import AppUpdateCard
@@ -59,12 +59,44 @@ class SettingsPage(Page):
         self.body.addWidget(downloads)
 
         clipboard = Card()
-        clipboard.body.addWidget(label("Clipboard", "heading"))
+        clipboard.body.addWidget(label("Link detection", "heading"))
         self.clipboard_box = self._checkbox("clipboard_monitoring", "Detect copied media links")
         clipboard.body.addWidget(self.clipboard_box)
-        clipboard.body.addWidget(label(
-            "Detected links fill the URL field. Nothing downloads automatically.", "muted"))
+        detect = QGridLayout()
+        detect.setHorizontalSpacing(16)
+        detect.setVerticalSpacing(10)
+        detect.setColumnStretch(1, 1)
+        self.action_box = self._combo("detect_action", [
+            ("Show a popup next to the mouse", "popup"),
+            ("Open the app and paste the link", "open"),
+            ("Only fill in the link, quietly", "fill"),
+        ])
+        self.seconds_box = self._combo("popup_seconds", [
+            ("5 seconds", 5), ("8 seconds", 8), ("15 seconds", 15), ("30 seconds", 30),
+            ("Until I close it", 0),
+        ])
+        for row, (text, box) in enumerate((("When detected", self.action_box),
+                                           ("Popup stays", self.seconds_box))):
+            caption = label(text)
+            caption.setMinimumWidth(130)
+            detect.addWidget(caption, row, 0)
+            detect.addWidget(box, row, 1)
+        clipboard.body.addLayout(detect)
+        clipboard.body.addWidget(self._checkbox("spotlight", "Spotlight glow behind the popup"))
+        clipboard.body.addWidget(self._checkbox(
+            "quiet_fullscreen", "Do not interrupt fullscreen games and videos"))
+        clipboard.body.addWidget(label("Nothing downloads until you click.", "muted"))
         self.body.addWidget(clipboard)
+
+        background = Card()
+        background.body.addWidget(label("Background", "heading"))
+        background.body.addWidget(self._checkbox(
+            "background", "Keep running in the tray when the window is closed"))
+        autostart = self._checkbox("autostart", "Start MediaFetch when I sign in to Windows")
+        autostart.setEnabled(system.can_autostart())
+        background.body.addWidget(autostart)
+        background.body.addWidget(label("To quit completely, right-click the tray icon.", "muted"))
+        self.body.addWidget(background)
 
         updates = Card()
         updates.body.addWidget(label("Updates", "heading"))

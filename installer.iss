@@ -43,5 +43,32 @@ Source: "dist\MediaFetch\*"; DestDir: "{app}"; Flags: recursesubdirs createallsu
 Name: "{autoprograms}\MediaFetch"; Filename: "{app}\MediaFetch.exe"
 Name: "{autodesktop}\MediaFetch"; Filename: "{app}\MediaFetch.exe"; Tasks: desktopicon
 
+[Registry]
+; The app adds this value for "Start when I sign in". Uninstalling removes it.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "MediaFetch"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
+
 [Run]
 Filename: "{app}\MediaFetch.exe"; Description: "Start MediaFetch"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// MediaFetch can be running in the tray. Ask it to quit before changing its files.
+// Versions without this feature have no mutex, so they are never started here.
+procedure QuitRunningApp;
+var
+  ResultCode: Integer;
+begin
+  if CheckForMutexes('MediaFetchRunning') then
+    Exec(ExpandConstant('{app}\MediaFetch.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  QuitRunningApp;
+  Result := '';
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  QuitRunningApp;
+  Result := True;
+end;
