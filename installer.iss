@@ -34,8 +34,8 @@ CloseApplications=yes
 [Tasks]
 Name: "desktopicon"; Description: "Add a desktop shortcut"; GroupDescription: "Shortcuts:"
 
-#ifndef Lite
 [InstallDelete]
+#ifndef Lite
 ; Remove the old program files before an update, so nothing stale is left over.
 Type: filesandordirs; Name: "{app}\_internal"
 #endif
